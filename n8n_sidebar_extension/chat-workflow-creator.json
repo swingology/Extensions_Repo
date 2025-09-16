@@ -1,0 +1,245 @@
+{
+  "name": "Chat Workflow Creator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat-creator",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Chat Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "create-chat",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "create_chat",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "send-message",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "send_message",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "get-history",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "get_history",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combineOperation": "any"
+        },
+        "options": {}
+      },
+      "id": "action-router",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Create a new chat session\nconst chatId = $json.chatId || `chat_${Date.now()}`;\nconst systemPrompt = $json.systemPrompt || 'You are a helpful AI assistant.';\nconst model = $json.model || 'gpt-3.5-turbo';\n\n// Initialize chat session\nconst chatSession = {\n  chatId: chatId,\n  createdAt: new Date().toISOString(),\n  systemPrompt: systemPrompt,\n  model: model,\n  messages: [\n    {\n      role: 'system',\n      content: systemPrompt,\n      timestamp: new Date().toISOString()\n    }\n  ],\n  status: 'active'\n};\n\nconsole.log('Created new chat session:', chatSession);\n\nreturn {\n  action: 'chat_created',\n  success: true,\n  chatSession: chatSession,\n  message: `Chat session ${chatId} created successfully`\n};"
+      },
+      "id": "create-chat-session",
+      "name": "Create Chat Session",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process incoming chat message\nconst chatId = $json.chatId;\nconst userMessage = $json.message;\nconst model = $json.model || 'gpt-3.5-turbo';\n\nif (!chatId || !userMessage) {\n  throw new Error('chatId and message are required');\n}\n\n// Add user message to conversation\nconst userMsg = {\n  role: 'user',\n  content: userMessage,\n  timestamp: new Date().toISOString()\n};\n\n// Simulate AI response (in real implementation, this would call OpenAI/Claude API)\nconst aiResponse = {\n  role: 'assistant',\n  content: `I received your message: \"${userMessage}\". This is a simulated response. In a real implementation, this would connect to an AI service like OpenAI or Claude.`,\n  timestamp: new Date().toISOString(),\n  model: model\n};\n\n// Create conversation flow\nconst conversation = {\n  chatId: chatId,\n  messages: [userMsg, aiResponse],\n  lastActivity: new Date().toISOString(),\n  messageCount: 2\n};\n\nconsole.log('Processed chat message:', conversation);\n\nreturn {\n  action: 'message_processed',\n  success: true,\n  chatId: chatId,\n  conversation: conversation,\n  response: aiResponse.content\n};"
+      },
+      "id": "process-message",
+      "name": "Process Chat Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get chat history\nconst chatId = $json.chatId;\nconst limit = $json.limit || 50;\n\nif (!chatId) {\n  throw new Error('chatId is required');\n}\n\n// Simulate retrieving chat history (in real implementation, this would query a database)\nconst mockHistory = {\n  chatId: chatId,\n  messages: [\n    {\n      role: 'system',\n      content: 'You are a helpful AI assistant.',\n      timestamp: new Date(Date.now() - 3600000).toISOString()\n    },\n    {\n      role: 'user',\n      content: 'Hello, how are you?',\n      timestamp: new Date(Date.now() - 1800000).toISOString()\n    },\n    {\n      role: 'assistant',\n      content: 'Hello! I\\'m doing well, thank you for asking. How can I help you today?',\n      timestamp: new Date(Date.now() - 1799000).toISOString()\n    }\n  ].slice(0, limit),\n  totalMessages: 3,\n  createdAt: new Date(Date.now() - 3600000).toISOString(),\n  lastActivity: new Date(Date.now() - 1799000).toISOString()\n};\n\nconsole.log('Retrieved chat history:', mockHistory);\n\nreturn {\n  action: 'history_retrieved',\n  success: true,\n  chatId: chatId,\n  history: mockHistory\n};"
+      },
+      "id": "get-chat-history",
+      "name": "Get Chat History",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "POST, GET, OPTIONS"
+              }
+            ]
+          }
+        }
+      },
+      "id": "respond-webhook",
+      "name": "Send Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "content": "## Chat Workflow Creator API\n\n**Webhook URL:** `POST /webhook/chat-creator`\n\n### Actions:\n\n**1. Create Chat Session:**\n```json\n{\n  \"action\": \"create_chat\",\n  \"chatId\": \"my-chat-123\",\n  \"systemPrompt\": \"You are a helpful assistant\",\n  \"model\": \"gpt-3.5-turbo\"\n}\n```\n\n**2. Send Message:**\n```json\n{\n  \"action\": \"send_message\",\n  \"chatId\": \"my-chat-123\",\n  \"message\": \"Hello, how are you?\",\n  \"model\": \"gpt-3.5-turbo\"\n}\n```\n\n**3. Get History:**\n```json\n{\n  \"action\": \"get_history\",\n  \"chatId\": \"my-chat-123\",\n  \"limit\": 50\n}\n```",
+        "height": 340,
+        "width": 400
+      },
+      "id": "documentation",
+      "name": "API Documentation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [240, -80]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Error handler for invalid actions\nconst receivedAction = $json.action || 'unknown';\n\nconst errorResponse = {\n  success: false,\n  error: 'Invalid action',\n  message: `Action '${receivedAction}' is not supported. Valid actions: create_chat, send_message, get_history`,\n  availableActions: [\n    {\n      action: 'create_chat',\n      description: 'Create a new chat session',\n      required: ['chatId'],\n      optional: ['systemPrompt', 'model']\n    },\n    {\n      action: 'send_message', \n      description: 'Send a message to existing chat',\n      required: ['chatId', 'message'],\n      optional: ['model']\n    },\n    {\n      action: 'get_history',\n      description: 'Get chat conversation history',\n      required: ['chatId'],\n      optional: ['limit']\n    }\n  ]\n};\n\nreturn errorResponse;"
+      },
+      "id": "error-handler",
+      "name": "Handle Invalid Action",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 500]
+    }
+  ],
+  "connections": {
+    "Chat Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Action": {
+      "main": [
+        [
+          {
+            "node": "Create Chat Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Chat Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Chat History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Invalid Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Chat Session": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Chat Message": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Chat History": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Invalid Action": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "chat-creator-v1",
+  "meta": {
+    "templateCreatedBy": "Claude Code Assistant",
+    "description": "A comprehensive chat workflow creator that handles chat sessions, messages, and history"
+  },
+  "id": "chat-workflow-creator",
+  "tags": ["chat", "ai", "conversation", "api", "webhook"]
+}

@@ -1,0 +1,107 @@
+{
+  "name": "Simple API Webhook Test",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "api-test",
+        "options": {}
+      },
+      "id": "webhook-trigger-node",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "simple-api-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process the incoming webhook data\nconst incomingData = $input.all();\n\n// Log what we received\nconsole.log('Webhook received data:', incomingData);\n\n// Create a response with the processed data\nconst response = {\n  success: true,\n  message: 'Webhook received successfully!',\n  timestamp: new Date().toISOString(),\n  receivedData: incomingData[0]?.json || {},\n  processedBy: 'n8n Simple Webhook Workflow'\n};\n\nreturn response;"
+      },
+      "id": "process-data-node",
+      "name": "Process Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "respond-node",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Simple Webhook Test Workflow\n\n**Webhook URL:** `POST /webhook/api-test`\n\n**Test with curl:**\n```bash\ncurl -X POST https://your-n8n.com/webhook/api-test \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"name\": \"John\", \"message\": \"Hello!\"}'\n```\n\n**This workflow:**\n1. Receives POST requests\n2. Processes the data\n3. Returns a JSON response",
+        "height": 220,
+        "width": 300
+      },
+      "id": "sticky-note",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Process Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Data": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "simple-webhook-v1",
+  "meta": {
+    "templateCreatedBy": "Claude Code Assistant"
+  },
+  "id": "simple-webhook-workflow",
+  "tags": ["api", "webhook", "test"]
+}
