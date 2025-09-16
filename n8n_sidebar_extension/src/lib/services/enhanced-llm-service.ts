@@ -3,6 +3,7 @@ import { AuditService } from './audit-service'
 import { PIIRedactionService } from './pii-redaction-service'
 // import { NetworkSecurityService } from './network-security-service'
 import { ConversationManager } from './conversation-manager'
+import { ModelDiscoveryService } from './model-discovery-service'
 import { 
   ChatMessage, 
   ConversationSettings,
@@ -102,6 +103,7 @@ export class EnhancedLLMService {
   private auditService: AuditService
   private piiService: PIIRedactionService
   private conversationManager: ConversationManager
+  private modelDiscovery: ModelDiscoveryService
   
   private rateLimitCache = new Map<string, number[]>()
   private responseCache = new Map<string, { response: LLMResponse; timestamp: number }>()
@@ -118,6 +120,7 @@ export class EnhancedLLMService {
     this.auditService = AuditService.getInstance()
     this.piiService = PIIRedactionService.getInstance()
     this.conversationManager = ConversationManager.getInstance()
+    this.modelDiscovery = ModelDiscoveryService.getInstance()
   }
 
   getProviders(): LLMProvider[] {
@@ -176,8 +179,8 @@ export class EnhancedLLMService {
         name: 'Anthropic',
         models: [
           {
-            id: 'claude-sonnet-4-20250514',
-            name: 'Claude Sonnet 4',
+            id: 'claude-3-5-sonnet-20241022',
+            name: 'Claude 3.5 Sonnet',
             contextLength: 200000,
             maxOutput: 8192,
             costPer1kInput: 0.003,
@@ -185,31 +188,31 @@ export class EnhancedLLMService {
             supportsStreaming: true,
             supportsTools: true,
             supportsVision: true,
-            description: 'Latest Claude Sonnet model with enhanced capabilities'
+            description: 'Latest Claude 3.5 Sonnet with enhanced capabilities'
           },
           {
-            id: 'claude-opus-4-20250514',
-            name: 'Claude Opus 4',
+            id: 'claude-3-5-haiku-20241022',
+            name: 'Claude 3.5 Haiku',
             contextLength: 200000,
             maxOutput: 8192,
+            costPer1kInput: 0.001,
+            costPer1kOutput: 0.005,
+            supportsStreaming: true,
+            supportsTools: true,
+            supportsVision: true,
+            description: 'Fast and efficient Claude 3.5 model'
+          },
+          {
+            id: 'claude-3-opus-20240229',
+            name: 'Claude 3 Opus',
+            contextLength: 200000,
+            maxOutput: 4096,
             costPer1kInput: 0.015,
             costPer1kOutput: 0.075,
             supportsStreaming: true,
             supportsTools: true,
             supportsVision: true,
-            description: 'Most capable Claude model for complex reasoning'
-          },
-          {
-            id: 'claude-opus-4-1-20250805',
-            name: 'Claude Opus 4.1',
-            contextLength: 200000,
-            maxOutput: 8192,
-            costPer1kInput: 0.015,
-            costPer1kOutput: 0.075,
-            supportsStreaming: true,
-            supportsTools: true,
-            supportsVision: true,
-            description: 'Latest Claude Opus with improved performance'
+            description: 'Most capable Claude 3 model for complex reasoning'
           },
           {
             id: 'claude-3-haiku-20240307',
@@ -219,12 +222,12 @@ export class EnhancedLLMService {
             costPer1kInput: 0.00025,
             costPer1kOutput: 0.00125,
             supportsStreaming: true,
-            supportsTools: false,
+            supportsTools: true,
             supportsVision: true,
-            description: 'Fast and economical Claude model'
+            description: 'Fast and economical Claude 3 model'
           }
         ],
-        defaultModel: 'claude-sonnet-4-20250514',
+        defaultModel: 'claude-3-5-sonnet-20241022',
         supportedFeatures: [
           { name: 'Streaming', description: 'Real-time response streaming', supported: true },
           { name: 'Tools', description: 'Tool use and function calling', supported: true },
@@ -238,6 +241,41 @@ export class EnhancedLLMService {
   getModel(provider: string, modelId: string): LLMModel | undefined {
     const providerData = this.getProviders().find(p => p.id === provider)
     return providerData?.models.find(m => m.id === modelId)
+  }
+
+  async getAvailableModels(provider?: 'openai' | 'anthropic'): Promise<LLMModel[]> {
+    const discoveredModels = await this.modelDiscovery.getAvailableModels(provider)
+    
+    // Convert discovered models to LLMModel format
+    const convertedModels: LLMModel[] = discoveredModels.map(model => ({
+      id: model.id,
+      name: model.name,
+      contextLength: model.contextLength,
+      maxOutput: model.maxOutput,
+      costPer1kInput: model.costPer1kInput,
+      costPer1kOutput: model.costPer1kOutput,
+      supportsStreaming: model.supportsStreaming,
+      supportsTools: model.supportsTools,
+      supportsVision: model.supportsVision,
+      description: model.description
+    }))
+
+    // If no discovered models, fall back to static list
+    if (convertedModels.length === 0) {
+      const providers = this.getProviders()
+      if (provider) {
+        const providerData = providers.find(p => p.id === provider)
+        return providerData?.models || []
+      } else {
+        return providers.flatMap(p => p.models)
+      }
+    }
+
+    return convertedModels
+  }
+
+  async refreshModels(): Promise<void> {
+    await this.modelDiscovery.forceRefresh()
   }
 
   async sendMessage(

@@ -21,8 +21,11 @@ class ServiceWorker {
   private async initializeServices() {
     try {
       await this.scheduleService.initialize();
+      // Ensure side panel behavior is set on service worker startup
+      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+      console.log('SW: Side panel behavior initialized');
     } catch (error) {
-      console.error('Failed to initialize schedule service:', error);
+      console.error('Failed to initialize services:', error);
     }
   }
 
@@ -90,11 +93,18 @@ class ServiceWorker {
     return handlers[type] || null;
   }
 
-  private async handleActionClick(_tab: chrome.tabs.Tab) {
-    // Set the panel to open on action click (this is the proper way)
-    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-    // The side panel will open automatically due to the behavior setting above
-    // No need to call sidePanel.open() programmatically
+  private async handleActionClick(tab: chrome.tabs.Tab) {
+    try {
+      // Set the panel to open on action click for future clicks
+      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+      
+      // For the current click, explicitly open the panel
+      if (tab?.id) {
+        await chrome.sidePanel.open({ tabId: tab.id });
+      }
+    } catch (error) {
+      console.error('Failed to open side panel:', error);
+    }
   }
 
   private async handleCommand(command: string) {
@@ -116,10 +126,15 @@ class ServiceWorker {
   }
 
   private async handleInstall(details: chrome.runtime.InstalledDetails) {
-    if (details.reason === 'install') {
-      await this.storageManager.initializeStorage();
-      // Set up side panel behavior on installation
-      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+    try {
+      if (details.reason === 'install' || details.reason === 'update') {
+        await this.storageManager.initializeStorage();
+        // Set up side panel behavior on installation/update
+        await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+        console.log('SW: Side panel behavior set successfully');
+      }
+    } catch (error) {
+      console.error('SW: Failed to set up side panel behavior:', error);
     }
   }
 

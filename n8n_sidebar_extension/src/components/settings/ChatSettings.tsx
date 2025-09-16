@@ -10,7 +10,8 @@ import {
   Check, 
   X, 
   Loader2,
-  Settings
+  Settings,
+  RefreshCw
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +31,8 @@ export function ChatSettings() {
   
   const [secretsService] = useState(() => SecretsService.getInstance())
   const [llmService] = useState(() => EnhancedLLMService.getInstance())
+  const [availableModels, setAvailableModels] = useState<Record<string, string[]>>({})
+  const [isRefreshingModels, setIsRefreshingModels] = useState(false)
   
   // API Key states
   const [openaiKey, setOpenaiKey] = useState('')
@@ -43,7 +46,41 @@ export function ChatSettings() {
 
   useEffect(() => {
     checkExistingKeys()
+    refreshAvailableModels()
   }, [])
+
+  const refreshAvailableModels = async () => {
+    setIsRefreshingModels(true)
+    try {
+      // First refresh the model discovery service
+      await llmService.refreshModels()
+      
+      // Get available models from discovery service
+      const modelsMap: Record<string, string[]> = {}
+      
+      const providers = ['openai', 'anthropic'] as const
+      for (const providerId of providers) {
+        const models = await llmService.getAvailableModels(providerId)
+        modelsMap[providerId] = models.map(m => m.id)
+      }
+      
+      setAvailableModels(modelsMap)
+      
+      toast({
+        title: 'Models Refreshed',
+        description: 'Successfully updated available models from providers'
+      })
+    } catch (error) {
+      console.error('Failed to refresh models:', error)
+      toast({
+        title: 'Refresh Failed',
+        description: 'Failed to refresh models. Using cached models.',
+        variant: 'destructive'
+      })
+    } finally {
+      setIsRefreshingModels(false)
+    }
+  }
 
   const checkExistingKeys = async () => {
     try {
@@ -99,8 +136,9 @@ export function ChatSettings() {
         description: `${provider.charAt(0).toUpperCase() + provider.slice(1)} API key has been saved securely`,
       })
 
-      // Refresh the check
+      // Refresh the check and available models
       await checkExistingKeys()
+      await refreshAvailableModels()
       
     } catch (error) {
       toast({
@@ -152,7 +190,7 @@ export function ChatSettings() {
             'anthropic-dangerous-direct-browser-access': 'true'
           },
           body: JSON.stringify({
-            model: 'claude-sonnet-4-20250514',
+            model: 'claude-3-5-sonnet-20241022',
             max_tokens: 5,
             messages: [{ role: 'user', content: 'Test' }]
           })
@@ -175,6 +213,9 @@ export function ChatSettings() {
         title: 'API Key Valid',
         description: `${provider.charAt(0).toUpperCase() + provider.slice(1)} API key is working correctly`,
       })
+
+      // Refresh available models after successful validation
+      await refreshAvailableModels()
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error'
@@ -216,6 +257,16 @@ export function ChatSettings() {
   }
 
   const getProviders = () => llmService.getProviders()
+
+  const getShortModelName = (model: string) => {
+    if (model.startsWith('gpt-4')) return 'GPT-4'
+    if (model.startsWith('gpt-3.5')) return 'GPT-3.5'
+    if (model.includes('claude-3-5-sonnet')) return 'Claude 3.5 Sonnet'
+    if (model.includes('claude-3-5-haiku')) return 'Claude 3.5 Haiku'
+    if (model.includes('claude-3-haiku')) return 'Claude 3 Haiku'
+    if (model.includes('claude-3-opus')) return 'Claude 3 Opus'
+    return model
+  }
 
   return (
     <div className="space-y-6">
@@ -400,10 +451,22 @@ export function ChatSettings() {
 
       {/* Chat Preferences */}
       <div className="space-y-4">
-        <h4 className="font-medium flex items-center gap-2">
-          <Settings className="h-4 w-4" />
-          Chat Preferences
-        </h4>
+        <div className="flex items-center justify-between">
+          <h4 className="font-medium flex items-center gap-2">
+            <Settings className="h-4 w-4" />
+            Chat Preferences
+          </h4>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refreshAvailableModels}
+            disabled={isRefreshingModels}
+            className="flex items-center gap-2"
+          >
+            <RefreshCw className={`h-3 w-3 ${isRefreshingModels ? 'animate-spin' : ''}`} />
+            {isRefreshingModels ? 'Refreshing...' : 'Refresh Models'}
+          </Button>
+        </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -429,13 +492,13 @@ export function ChatSettings() {
               onChange={(e) => updateChatSettings({ defaultModel: e.target.value })}
               className="w-full mt-1 p-2 border border-border rounded-md bg-background text-sm"
             >
-              {getProviders()
-                .find(p => p.id === chatSettings.defaultProvider)
-                ?.models.map(model => (
-                  <option key={model.id} value={model.id}>
-                    {model.name}
-                  </option>
-                ))}
+              {(availableModels[chatSettings.defaultProvider] || 
+                getProviders().find(p => p.id === chatSettings.defaultProvider)?.models.map(m => m.id) || []
+              ).map(modelId => (
+                <option key={modelId} value={modelId}>
+                  {getShortModelName(modelId)}
+                </option>
+              ))}
             </select>
           </div>
 

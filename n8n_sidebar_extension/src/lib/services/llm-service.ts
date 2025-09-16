@@ -2,6 +2,7 @@ import { SecretsService } from './secrets-service'
 import { AuditService } from './audit-service'
 import { PIIRedactionService } from './pii-redaction-service'
 import { NetworkSecurityService } from './network-security-service'
+import { ModelDiscoveryService } from './model-discovery-service'
 
 export interface LLMProvider {
   id: 'openai' | 'anthropic'
@@ -75,6 +76,7 @@ export class LLMService {
   private auditService: AuditService
   private piiService: PIIRedactionService
   private networkService: NetworkSecurityService
+  private modelDiscovery: ModelDiscoveryService
   private rateLimitCache = new Map<string, number[]>()
   private conversationCache = new Map<string, ChatConversation>()
   
@@ -90,6 +92,7 @@ export class LLMService {
     this.auditService = AuditService.getInstance()
     this.piiService = PIIRedactionService.getInstance()
     this.networkService = NetworkSecurityService.getInstance()
+    this.modelDiscovery = ModelDiscoveryService.getInstance()
   }
 
   getProviders(): LLMProvider[] {
@@ -103,10 +106,108 @@ export class LLMService {
       {
         id: 'anthropic',
         name: 'Anthropic',
-        models: ['claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307', 'claude-3-opus-20240229'],
+        models: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229', 'claude-3-haiku-20240307'],
         defaultModel: 'claude-3-5-sonnet-20241022'
       }
     ]
+  }
+
+  async getAvailableModels(provider: 'openai' | 'anthropic'): Promise<string[]> {
+    try {
+      // Check if we have API key first
+      const apiKey = await this.getApiKey(provider)
+      if (!apiKey) {
+        return []
+      }
+
+      // Get models from discovery service
+      const discoveredModels = await this.modelDiscovery.getAvailableModels(provider)
+      if (discoveredModels.length > 0) {
+        return discoveredModels.map(model => model.id)
+      }
+
+      // Fallback to old method if discovery service hasn't found any models yet
+      if (provider === 'openai') {
+        return await this.checkOpenAIModels(apiKey)
+      } else {
+        return await this.checkAnthropicModels(apiKey)
+      }
+    } catch (error) {
+      console.warn(`Failed to check available models for ${provider}:`, error)
+      // Fall back to static list if API check fails
+      const providerConfig = this.getProviders().find(p => p.id === provider)
+      return providerConfig?.models || []
+    }
+  }
+
+  async refreshAvailableModels(): Promise<void> {
+    await this.modelDiscovery.forceRefresh()
+  }
+
+  getModelDiscoveryStatus(): { lastPolled: number; isPolling: boolean } {
+    return {
+      lastPolled: this.modelDiscovery.getLastPolled(),
+      isPolling: this.modelDiscovery.isCurrentlyPolling()
+    }
+  }
+
+  private async checkOpenAIModels(apiKey: string): Promise<string[]> {
+    try {
+      const response = await fetch('https://api.openai.com/v1/models', {
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
+      if (!response.ok) {
+        throw new Error(`OpenAI API error: ${response.status}`)
+      }
+
+      const data = await response.json()
+      const availableModels = data.data
+        .filter((model: any) => model.id.includes('gpt'))
+        .map((model: any) => model.id)
+      
+      // Filter to only models we support
+      const supportedModels = ['gpt-4', 'gpt-4-turbo-preview', 'gpt-3.5-turbo']
+      return supportedModels.filter(model => 
+        availableModels.some((available: string) => available.includes(model.replace('-preview', '')))
+      )
+    } catch (error) {
+      console.warn('Failed to fetch OpenAI models:', error)
+      return ['gpt-4', 'gpt-4-turbo-preview', 'gpt-3.5-turbo'] // fallback
+    }
+  }
+
+  private async checkAnthropicModels(apiKey: string): Promise<string[]> {
+    // Anthropic doesn't have a public models endpoint, so we'll just validate the API key
+    // and return our supported models if the key is valid
+    try {
+      const testResponse = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model: 'claude-3-haiku-20240307',
+          max_tokens: 1,
+          messages: [{ role: 'user', content: 'test' }]
+        })
+      })
+
+      // If we get a response (even error), the API key is likely valid
+      if (testResponse.status === 401) {
+        return [] // Invalid API key
+      }
+      
+      return ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229', 'claude-3-haiku-20240307']
+    } catch (error) {
+      console.warn('Failed to validate Anthropic API key:', error)
+      return ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229', 'claude-3-haiku-20240307'] // fallback
+    }
   }
 
   async sendMessage(

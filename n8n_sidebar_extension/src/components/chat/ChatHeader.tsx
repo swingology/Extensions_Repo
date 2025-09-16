@@ -1,6 +1,14 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Conversation } from '@/types/chat'
 import { useExtensionStore } from '@/store/useExtensionStore'
+import { LLMService } from '@/lib/services/llm-service'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 export interface ChatHeaderProps {
   conversation: Conversation
@@ -10,12 +18,58 @@ export function ChatHeader({ conversation }: ChatHeaderProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [editedTitle, setEditedTitle] = useState(conversation.title)
   const [showDropdown, setShowDropdown] = useState(false)
+  const [availableModels, setAvailableModels] = useState<string[]>([])
+  const [isLoadingModels, setIsLoadingModels] = useState(false)
 
   const {
     updateConversation,
     deleteConversation,
     duplicateConversation
   } = useExtensionStore()
+
+  const llmService = LLMService.getInstance()
+  const providers = llmService.getProviders()
+  
+  // Get available models for current provider
+  const currentProvider = providers.find(p => p.id === conversation.provider)
+
+  // Load available models on component mount and when provider changes
+  useEffect(() => {
+    const loadAvailableModels = async () => {
+      setIsLoadingModels(true)
+      try {
+        const models = await llmService.getAvailableModels(conversation.provider)
+        setAvailableModels(models)
+      } catch (error) {
+        console.error('Failed to load available models:', error)
+        // Fall back to static models if API call fails
+        setAvailableModels(currentProvider?.models || [])
+      } finally {
+        setIsLoadingModels(false)
+      }
+    }
+
+    loadAvailableModels()
+  }, [conversation.provider, llmService, currentProvider])
+
+  // Function to shorten model names by removing version numbers and long identifiers
+  const getShortModelName = (model: string) => {
+    if (model.startsWith('gpt-4')) return 'GPT-4'
+    if (model.startsWith('gpt-3.5')) return 'GPT-3.5'
+    if (model.includes('claude-3-5-sonnet')) return 'Claude 3.5 Sonnet'
+    if (model.includes('claude-3-5-haiku')) return 'Claude 3.5 Haiku'
+    if (model.includes('claude-3-haiku')) return 'Claude 3 Haiku'
+    if (model.includes('claude-3-opus')) return 'Claude 3 Opus'
+    return model
+  }
+
+  const handleModelChange = async (newModel: string) => {
+    try {
+      await updateConversation(conversation.id, { model: newModel })
+    } catch (error) {
+      console.error('Failed to update conversation model:', error)
+    }
+  }
 
   const handleSaveTitle = async () => {
     try {
@@ -130,9 +184,34 @@ export function ChatHeader({ conversation }: ChatHeaderProps) {
                   {formatDate(conversation.updatedAt)}
                 </span>
                 
-                <span className="capitalize">
-                  {conversation.model}
-                </span>
+                <Select 
+                  value={conversation.model} 
+                  onValueChange={handleModelChange}
+                  disabled={isLoadingModels}
+                >
+                  <SelectTrigger className="w-auto h-auto border-0 p-0 bg-transparent focus:ring-0 text-sm text-gray-500 dark:text-gray-400 disabled:opacity-50">
+                    <SelectValue>
+                      {isLoadingModels ? 'Loading...' : getShortModelName(conversation.model)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {isLoadingModels ? (
+                      <SelectItem value="loading" disabled>
+                        Loading models...
+                      </SelectItem>
+                    ) : availableModels.length > 0 ? (
+                      availableModels.map((model) => (
+                        <SelectItem key={model} value={model}>
+                          {getShortModelName(model)}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <SelectItem value="no-models" disabled>
+                        No models available (check API key)
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
 
                 {conversation.metadata.totalTokens > 0 && (
                   <span>
