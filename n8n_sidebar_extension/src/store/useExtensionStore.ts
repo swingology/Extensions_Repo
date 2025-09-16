@@ -381,10 +381,13 @@ export const useExtensionStore = create<ExtensionStore>()(
       
       // Chat Actions
       createNewConversation: async (title, templateId) => {
+        const { chatSettings } = get()
         const conversationManager = ConversationManager.getInstance()
         const conversation = await conversationManager.createConversation({
           title,
-          templateId
+          templateId,
+          provider: chatSettings.defaultProvider,
+          model: chatSettings.defaultModel
         })
         
         set((state) => ({

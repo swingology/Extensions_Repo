@@ -18,6 +18,8 @@ export interface ConversationCreateOptions {
   folderId?: string
   tags?: string[]
   settings?: Partial<ConversationSettings>
+  provider?: 'openai' | 'anthropic'
+  model?: string
 }
 
 export interface ConversationListOptions {
@@ -110,8 +112,8 @@ export class ConversationManager {
         messages: initialMessages,
         createdAt: now,
         updatedAt: now,
-        provider: 'anthropic', // Default provider
-        model: 'claude-3-5-sonnet-20241022', // Default model
+        provider: options.provider || 'anthropic', // Use provided or default provider
+        model: options.model || 'claude-sonnet-4-20250514', // Use provided or default model
         metadata: {
           messageCount: initialMessages.length,
           totalTokens: 0,
@@ -120,7 +122,7 @@ export class ConversationManager {
           workflowsGenerated: 0,
           toolCallsExecuted: 0,
           averageResponseTime: 0,
-          mostUsedModel: 'claude-3-5-sonnet-20241022',
+          mostUsedModel: options.model || 'claude-sonnet-4-20250514',
           topics: [],
           complexity: 'simple'
         },
