@@ -241,7 +241,7 @@ export function ChatSettings() {
             <div>
               <h5 className="font-medium">OpenAI API Key</h5>
               <p className="text-xs text-muted-foreground">
-                For GPT models (GPT-4, GPT-3.5-turbo)
+                For GPT models
               </p>
             </div>
             {openaiStatus.hasKey && (
@@ -322,7 +322,7 @@ export function ChatSettings() {
             <div>
               <h5 className="font-medium">Anthropic API Key</h5>
               <p className="text-xs text-muted-foreground">
-                For Claude models (Claude 3.5 Sonnet, Claude 3 Opus)
+                For Claude models
               </p>
             </div>
             {anthropicStatus.hasKey && (
